@@ -18,8 +18,10 @@ agent_skill_mcp/
 │   ├── writing/       # 长文与小说创作（writing-beats, writing-fragments, writing-shape）
 │   └── learn/         # 学习教学（socratic-tutor, vibe-learning）
 ├── profiles/          # 场景清单（global / code / docs / design / design-all / novel / learn）
+├── docs/              # 插件清单与索引文档（见 docs/SKILL_CATALOG.md）
 ├── mcp/               # MCP 配置模板与说明
 ├── scripts/ai-skill   # 场景挂载、全局同步与健康检查 CLI（软链至 ~/.local/bin/ai-skill）
+├── AGENTS.md          # Agent 维护规范（增删 Skill/MCP 必须同步更新清单与元数据）
 └── sources.json       # 上游来源与快照 commit 记录
 ```
 

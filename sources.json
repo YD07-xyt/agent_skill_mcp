@@ -70,25 +70,32 @@
       "snapshotCommit": "f3379ac"
     },
     "design/ui-ux-pro-max": {
-      "upstream": "local ~/.agents/skills/ui-ux-pro-max"
+      "upstream": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "subpath": ".claude/skills/ui-ux-pro-max"
     },
     "design/slides": {
-      "upstream": "local ~/.agents/skills/slides"
+      "upstream": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "subpath": ".claude/skills/slides"
     },
     "design/design": {
-      "upstream": "local ~/.agents/skills/design"
+      "upstream": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "subpath": ".claude/skills/design"
     },
     "design/design-system": {
-      "upstream": "local ~/.agents/skills/design-system"
+      "upstream": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "subpath": ".claude/skills/design-system"
     },
     "design/ui-styling": {
-      "upstream": "local ~/.agents/skills/ui-styling"
+      "upstream": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "subpath": ".claude/skills/ui-styling"
     },
     "design/banner-design": {
-      "upstream": "local ~/.agents/skills/banner-design"
+      "upstream": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "subpath": ".claude/skills/banner-design"
     },
     "design/brand": {
-      "upstream": "local ~/.agents/skills/brand"
+      "upstream": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "subpath": ".claude/skills/brand"
     },
     "writing/writing-beats": {
       "upstream": "https://github.com/mattpocock/skills.git",
