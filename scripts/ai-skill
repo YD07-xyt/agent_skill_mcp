@@ -71,9 +71,19 @@ def resolve_specs(specs: list[str], all_skills: dict[str, Path]) -> list[tuple[s
     resolved: dict[str, tuple[str, Path]] = {}
 
     def expand_token(token: str, seen_profiles: set[str]) -> None:
-        token = token.strip().strip("/")
+        token = token.strip()
         if not token or token.startswith("#"):
             return
+        # Explicit category wildcard: "design/*"
+        if token.endswith("/*"):
+            cat = token[:-2].strip("/")
+            cat_matches = [(k, v) for k, v in all_skills.items() if k.startswith(f"{cat}/")]
+            if not cat_matches:
+                raise SystemExit(f"Unknown category: '{cat}'")
+            for k, v in cat_matches:
+                resolved[v.name] = (k, v)
+            return
+        token = token.strip("/")
         if token in all_skills:
             skill_path = all_skills[token]
             resolved[skill_path.name] = (token, skill_path)
