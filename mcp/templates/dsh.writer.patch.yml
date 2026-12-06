@@ -1,0 +1,10 @@
+# 示例：用于 dsh 独立轻量写作/文档 profile 的 cordis.patch.yml 片段
+# 将 includeDefaultRoots 设为 false，仅加载写作与文档分类目录（深度 1 层）
+- id: skill-filesystem
+  name: "@deepseek-ai/dsh-skill-filesystem"
+  config:
+    includeDefaultRoots: false
+    customSkillDirs:
+      - /home/xyt/ai_skill/agent_skill_mcp/skill/core
+      - /home/xyt/ai_skill/agent_skill_mcp/skill/docs
+      - /home/xyt/ai_skill/agent_skill_mcp/skill/writing

@@ -1,0 +1,367 @@
+#!/usr/bin/env python3
+"""Manage categorized AI agent skills for OpenCode and dsh via flat symlinks."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SKILL_ROOT = REPO_ROOT / "skill"
+PROFILE_ROOT = REPO_ROOT / "profiles"
+GLOBAL_TARGET = Path.home() / ".agents" / "skills"
+SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def parse_frontmatter(skill_md: Path) -> tuple[dict[str, str], bool]:
+    """Extract basic frontmatter fields and hidden state without external deps."""
+    text = skill_md.read_text(encoding="utf-8", errors="replace")
+    m = re.match(r"^---\r?\n([\s\S]*?)\r?\n---", text)
+    if not m:
+        return {}, False
+    fm = m.group(1)
+    fields: dict[str, str] = {}
+    name_m = re.search(r"^name:\s*(.+)$", fm, re.MULTILINE)
+    if name_m:
+        fields["name"] = name_m.group(1).strip().strip("\"'")
+    desc_m = re.search(
+        r"^description:\s*([>|]-?)?\s*([\s\S]*?)(?=\n[a-zA-Z0-9_-]+:|\Z)",
+        fm,
+        re.MULTILINE,
+    )
+    if desc_m:
+        fields["description"] = re.sub(r"\s+", " ", desc_m.group(2)).strip().strip("\"'")
+    hidden = bool(
+        re.search(r"disable-model-invocation:\s*true", fm, re.IGNORECASE)
+        or re.search(r"opencode/autoinvoke:\s*false", fm, re.IGNORECASE)
+    )
+    return fields, hidden
+
+
+def discover_repo_skills() -> dict[str, Path]:
+    """Return mapping of '<category>/<name>' -> Path for all skills in repo."""
+    skills: dict[str, Path] = {}
+    if not SKILL_ROOT.exists():
+        return skills
+    for cat_dir in sorted(p for p in SKILL_ROOT.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        for skill_dir in sorted(p for p in cat_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+            if (skill_dir / "SKILL.md").is_file():
+                skills[f"{cat_dir.name}/{skill_dir.name}"] = skill_dir
+    return skills
+
+
+def is_managed_symlink(path: Path) -> bool:
+    if not path.is_symlink():
+        return False
+    try:
+        target = Path(os.readlink(path))
+        if not target.is_absolute():
+            target = (path.parent / target).resolve()
+        return str(target).startswith(str(SKILL_ROOT)) or str(target).startswith(str(REPO_ROOT))
+    except OSError:
+        return False
+
+
+def resolve_specs(specs: list[str], all_skills: dict[str, Path]) -> list[tuple[str, Path]]:
+    """Expand profile names, category names, or 'category/name' entries."""
+    resolved: dict[str, tuple[str, Path]] = {}
+
+    def expand_token(token: str, seen_profiles: set[str]) -> None:
+        token = token.strip().strip("/")
+        if not token or token.startswith("#"):
+            return
+        if token in all_skills:
+            skill_path = all_skills[token]
+            resolved[skill_path.name] = (token, skill_path)
+            return
+        # Check profile file first
+        profile_file = PROFILE_ROOT / f"{token}.list"
+        if profile_file.is_file() and token not in seen_profiles:
+            seen_profiles.add(token)
+            for line in profile_file.read_text(encoding="utf-8").splitlines():
+                line = line.split("#", 1)[0].strip()
+                if line:
+                    expand_token(line, seen_profiles)
+            return
+        # Check category directory
+        cat_matches = [(k, v) for k, v in all_skills.items() if k.startswith(f"{token}/")]
+        if cat_matches:
+            for k, v in cat_matches:
+                resolved[v.name] = (k, v)
+            return
+        # Check bare skill name
+        name_matches = [(k, v) for k, v in all_skills.items() if v.name == token]
+        if len(name_matches) == 1:
+            k, v = name_matches[0]
+            resolved[v.name] = (k, v)
+            return
+        if len(name_matches) > 1:
+            choices = ", ".join(k for k, _ in name_matches)
+            raise SystemExit(f"Ambiguous skill '{token}'. Specify one of: {choices}")
+        raise SystemExit(f"Unknown profile, category, or skill: '{token}'")
+
+    for spec in specs:
+        expand_token(spec, set())
+    return [resolved[name] for name in sorted(resolved)]
+
+
+def sync_target_dir(
+    target_dir: Path,
+    desired: list[tuple[str, Path]],
+    replace_managed: bool = True,
+    dry_run: bool = False,
+) -> tuple[int, int, int]:
+    """Create flat symlinks in target_dir; return (linked, removed, skipped)."""
+    if not dry_run:
+        target_dir.mkdir(parents=True, exist_ok=True)
+    desired_map = {path.name: (key, path) for key, path in desired}
+    linked = removed = skipped = 0
+
+    if target_dir.exists():
+        for entry in sorted(target_dir.iterdir()):
+            if entry.is_symlink() and not entry.exists():
+                print(f"  [remove broken] {entry.name} -> {os.readlink(entry)}")
+                if not dry_run:
+                    entry.unlink()
+                removed += 1
+            elif replace_managed and is_managed_symlink(entry) and entry.name not in desired_map:
+                print(f"  [unlink] {entry.name}")
+                if not dry_run:
+                    entry.unlink()
+                removed += 1
+
+    for name, (key, src) in desired_map.items():
+        dst = target_dir / name
+        if dst.is_symlink():
+            cur = Path(os.readlink(dst))
+            if cur == src:
+                continue
+            print(f"  [relink] {name} -> {src}")
+            if not dry_run:
+                dst.unlink()
+                dst.symlink_to(src)
+            linked += 1
+        elif dst.exists():
+            print(f"  [skip] {dst} already exists as a real file/directory (not overwritten)", file=sys.stderr)
+            skipped += 1
+        else:
+            print(f"  [link] {name} ({key}) -> {src}")
+            if not dry_run:
+                dst.symlink_to(src)
+            linked += 1
+
+    return linked, removed, skipped
+
+
+def ensure_git_exclude(project_dir: Path, rel_pattern: str = ".agents/skills/") -> bool:
+    """Add pattern to .git/info/exclude if project_dir is inside a git worktree."""
+    res = subprocess.run(
+        ["git", "-C", str(project_dir), "rev-parse", "--git-common-dir"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        return False
+    git_dir = Path(res.stdout.strip())
+    if not git_dir.is_absolute():
+        git_dir = (project_dir / git_dir).resolve()
+    exclude_file = git_dir / "info" / "exclude"
+    exclude_file.parent.mkdir(parents=True, exist_ok=True)
+    existing = exclude_file.read_text(encoding="utf-8").splitlines() if exclude_file.exists() else []
+    if rel_pattern in existing:
+        return False
+    with exclude_file.open("a", encoding="utf-8") as f:
+        if existing and existing[-1] != "":
+            f.write("\n")
+        f.write(f"# Managed by ai-skill\n{rel_pattern}\n")
+    return True
+
+
+def cmd_list(_args: argparse.Namespace) -> int:
+    skills = discover_repo_skills()
+    global_links = set()
+    if GLOBAL_TARGET.exists():
+        for entry in GLOBAL_TARGET.iterdir():
+            if entry.is_symlink() and entry.exists():
+                global_links.add(entry.resolve())
+
+    by_cat: dict[str, list[tuple[str, Path]]] = {}
+    for key, path in skills.items():
+        cat = key.split("/", 1)[0]
+        by_cat.setdefault(cat, []).append((key, path))
+
+    print(f"Repository: {REPO_ROOT} ({len(skills)} skills)\n")
+    for cat, items in sorted(by_cat.items()):
+        print(f"[{cat}] ({len(items)})")
+        for key, path in items:
+            _, hidden = parse_frontmatter(path / "SKILL.md")
+            flags = []
+            if path.resolve() in global_links:
+                flags.append("global")
+            if hidden:
+                flags.append("manual-only")
+            tag = f" ({', '.join(flags)})" if flags else ""
+            print(f"  - {key}{tag}")
+        print()
+    return 0
+
+
+def cmd_profiles(_args: argparse.Namespace) -> int:
+    skills = discover_repo_skills()
+    for pf in sorted(PROFILE_ROOT.glob("*.list")):
+        name = pf.stem
+        items = resolve_specs([name], skills)
+        names = ", ".join(k for k, _ in items)
+        print(f"{name} ({len(items)}): {names}")
+    return 0
+
+
+def cmd_sync_global(args: argparse.Namespace) -> int:
+    skills = discover_repo_skills()
+    desired = resolve_specs([args.profile], skills)
+    print(f"Syncing global skills ({GLOBAL_TARGET}) using profile '{args.profile}' ({len(desired)} skills):")
+    linked, removed, skipped = sync_target_dir(
+        GLOBAL_TARGET, desired, replace_managed=True, dry_run=args.dry_run
+    )
+    print(f"Done: {linked} linked/updated, {removed} removed, {skipped} skipped.")
+    return 0
+
+
+def cmd_mount(args: argparse.Namespace) -> int:
+    skills = discover_repo_skills()
+    desired = resolve_specs(args.specs, skills)
+    project_dir = Path(args.dir).expanduser().resolve()
+    target_dir = project_dir / ".agents" / "skills"
+    print(f"Mounting {len(desired)} skills into {target_dir}:")
+    linked, removed, skipped = sync_target_dir(
+        target_dir, desired, replace_managed=args.replace, dry_run=args.dry_run
+    )
+    if not args.dry_run and not args.no_git_exclude:
+        if ensure_git_exclude(project_dir):
+            print("  [git] added '.agents/skills/' to .git/info/exclude")
+    print(f"Done: {linked} linked/updated, {removed} removed, {skipped} skipped.")
+    return 0
+
+
+def cmd_unmount(args: argparse.Namespace) -> int:
+    project_dir = Path(args.dir).expanduser().resolve()
+    target_dir = project_dir / ".agents" / "skills"
+    if not target_dir.exists():
+        print(f"Nothing to unmount: {target_dir} does not exist.")
+        return 0
+    removed = 0
+    for entry in sorted(target_dir.iterdir()):
+        if is_managed_symlink(entry) or (entry.is_symlink() and not entry.exists()):
+            print(f"  [unlink] {entry.name}")
+            if not args.dry_run:
+                entry.unlink()
+            removed += 1
+    if not args.dry_run:
+        try:
+            target_dir.rmdir()
+            print(f"  [rmdir] {target_dir}")
+        except OSError:
+            pass
+    print(f"Done: {removed} removed.")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    skills = discover_repo_skills()
+    issues = 0
+    seen_names: dict[str, str] = {}
+
+    print(f"Checking repository ({len(skills)} skills)...")
+    for key, path in skills.items():
+        if path.name in seen_names:
+            print(f"  [ERROR] duplicate skill name '{path.name}': {seen_names[path.name]} vs {key}")
+            issues += 1
+        seen_names[path.name] = key
+
+        if (path / ".git").exists():
+            print(f"  [WARN] nested .git found in {key}")
+            issues += 1
+
+        fields, _ = parse_frontmatter(path / "SKILL.md")
+        fm_name = fields.get("name", "")
+        fm_desc = fields.get("description", "")
+        if not fm_name or not SKILL_NAME_RE.match(fm_name):
+            print(f"  [ERROR] {key}: invalid or missing frontmatter name '{fm_name}' (dsh requires kebab-case)")
+            issues += 1
+        if not fm_desc:
+            print(f"  [ERROR] {key}: missing frontmatter description")
+            issues += 1
+
+    check_dirs = [("global", GLOBAL_TARGET)]
+    if args.dir:
+        check_dirs.append(("project", Path(args.dir).expanduser().resolve() / ".agents" / "skills"))
+
+    for label, d in check_dirs:
+        print(f"\nChecking {label} mount ({d})...")
+        if not d.exists():
+            print("  (directory does not exist)")
+            continue
+        active = 0
+        hidden_cnt = 0
+        for entry in sorted(d.iterdir()):
+            if entry.is_symlink() and not entry.exists():
+                print(f"  [ERROR] broken symlink: {entry.name} -> {os.readlink(entry)}")
+                issues += 1
+                continue
+            skill_md = entry / "SKILL.md"
+            if entry.is_dir() and skill_md.is_file():
+                _, hidden = parse_frontmatter(skill_md)
+                if hidden:
+                    hidden_cnt += 1
+                else:
+                    active += 1
+        print(f"  active (model-visible): {active}, manual-only: {hidden_cnt}")
+        if label == "global" and active > 12:
+            print(f"  [WARN] global active skills ({active}) > 12; consider moving scenario-specific skills to project mounts")
+
+    print(f"\nDoctor finished with {issues} issue(s).")
+    return 1 if issues else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="ai-skill",
+        description="Manage categorized OpenCode & dsh skills from agent_skill_mcp.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("list", help="List all skills in this repository").set_defaults(func=cmd_list)
+    sub.add_parser("profiles", help="List available scenario profiles").set_defaults(func=cmd_profiles)
+
+    p_sync = sub.add_parser("sync-global", help="Sync ~/.agents/skills from a profile")
+    p_sync.add_argument("--profile", default="global", help="Profile name (default: global)")
+    p_sync.add_argument("--dry-run", action="store_true", help="Preview changes without modifying symlinks")
+    p_sync.set_defaults(func=cmd_sync_global)
+
+    p_mount = sub.add_parser("mount", help="Mount skills into <dir>/.agents/skills")
+    p_mount.add_argument("dir", help="Target project/workspace directory")
+    p_mount.add_argument("specs", nargs="+", help="Profile names, categories, or category/skill entries")
+    p_mount.add_argument("--replace", action="store_true", help="Unlink previously managed skills not in specs")
+    p_mount.add_argument("--no-git-exclude", action="store_true", help="Do not touch .git/info/exclude")
+    p_mount.add_argument("--dry-run", action="store_true", help="Preview changes without modifying symlinks")
+    p_mount.set_defaults(func=cmd_mount)
+
+    p_unmount = sub.add_parser("unmount", help="Unmount managed skills from <dir>/.agents/skills")
+    p_unmount.add_argument("dir", help="Target project/workspace directory")
+    p_unmount.add_argument("--dry-run", action="store_true", help="Preview changes without modifying symlinks")
+    p_unmount.set_defaults(func=cmd_unmount)
+
+    p_doc = sub.add_parser("doctor", help="Validate frontmatter, symlinks, and global load count")
+    p_doc.add_argument("dir", nargs="?", help="Optional project directory to inspect")
+    p_doc.set_defaults(func=cmd_doctor)
+
+    args = parser.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

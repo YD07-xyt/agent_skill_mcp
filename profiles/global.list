@@ -1,0 +1,8 @@
+# 全局常驻（极简 7 个，保持低 token 占用与低误触发）
+core/humanizer
+core/find-skills
+docs/doc-coauthoring
+docs/diataxis-docs-framework
+docs/mermaid-diagrams
+learn/socratic-tutor
+learn/vibe-learning

@@ -1,0 +1,115 @@
+{
+  "description": "Upstream provenance for skills stored in agent_skill_mcp",
+  "skills": {
+    "core/humanizer": {
+      "upstream": "https://github.com/blader/humanizer.git",
+      "snapshotCommit": "a32f244"
+    },
+    "core/find-skills": {
+      "upstream": "https://github.com/vercel-labs/skills.git",
+      "subpath": "skills/find-skills"
+    },
+    "core/writing-for-agents": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/engineering/writing-for-agents"
+    },
+    "docs/diataxis-docs-framework": {
+      "upstream": "https://github.com/anivar/developer-docs-framework.git",
+      "snapshotCommit": "2c56086"
+    },
+    "docs/doc-coauthoring": {
+      "upstream": "https://github.com/anthropics/skills.git",
+      "subpath": "skills/doc-coauthoring"
+    },
+    "docs/mermaid-diagrams": {
+      "upstream": "https://github.com/softaworks/agent-toolkit.git",
+      "subpath": "skills/mermaid-diagrams"
+    },
+    "code/code-review": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/engineering/code-review"
+    },
+    "code/diagnosing-bugs": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/engineering/diagnosing-bugs"
+    },
+    "code/codebase-design": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/engineering/codebase-design"
+    },
+    "code/domain-modeling": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/engineering/domain-modeling"
+    },
+    "code/tdd": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/engineering/tdd"
+    },
+    "code/pr": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/engineering/pr"
+    },
+    "code/prototype": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/engineering/prototype"
+    },
+    "code/grilling": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/productivity/grilling"
+    },
+    "code/research": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/productivity/research"
+    },
+    "code/wizard": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/engineering/wizard"
+    },
+    "design/apple-design": {
+      "upstream": "https://github.com/dickwu/apple-design-skill.git",
+      "snapshotCommit": "f3379ac"
+    },
+    "design/ui-ux-pro-max": {
+      "upstream": "local ~/.agents/skills/ui-ux-pro-max"
+    },
+    "design/slides": {
+      "upstream": "local ~/.agents/skills/slides"
+    },
+    "design/design": {
+      "upstream": "local ~/.agents/skills/design"
+    },
+    "design/design-system": {
+      "upstream": "local ~/.agents/skills/design-system"
+    },
+    "design/ui-styling": {
+      "upstream": "local ~/.agents/skills/ui-styling"
+    },
+    "design/banner-design": {
+      "upstream": "local ~/.agents/skills/banner-design"
+    },
+    "design/brand": {
+      "upstream": "local ~/.agents/skills/brand"
+    },
+    "writing/writing-beats": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/in-progress/writing-beats"
+    },
+    "writing/writing-fragments": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/in-progress/writing-fragments"
+    },
+    "writing/writing-shape": {
+      "upstream": "https://github.com/mattpocock/skills.git",
+      "subpath": "skills/in-progress/writing-shape"
+    },
+    "learn/socratic-tutor": {
+      "upstream": "https://github.com/janestreet/agent_skills.git",
+      "subpath": "socratic-tutor"
+    },
+    "learn/vibe-learning": {
+      "upstream": "git@github.com:YD07-xyt/vibe-learning.git",
+      "snapshotCommit": "2846376",
+      "note": "Snapshot without inner .git because parent repo uses SHA-256 object format"
+    }
+  }
+}
