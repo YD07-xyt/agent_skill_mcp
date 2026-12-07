@@ -1,0 +1,20 @@
+{
+  "global": "global",
+  "mounts": [
+    {
+      "path": "/path/to/code-repo",
+      "specs": ["code"],
+      "mode": "exact"
+    },
+    {
+      "path": "/path/to/multi-repo-folder",
+      "specs": ["code"],
+      "mode": "git-repos"
+    },
+    {
+      "path": "/path/to/novel-workspace",
+      "specs": ["novel"],
+      "mode": "exact"
+    }
+  ]
+}

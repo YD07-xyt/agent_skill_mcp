@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -13,8 +14,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILL_ROOT = REPO_ROOT / "skill"
 PROFILE_ROOT = REPO_ROOT / "profiles"
+MOUNTS_FILE = REPO_ROOT / "mounts.local.json"
 GLOBAL_TARGET = Path.home() / ".agents" / "skills"
 SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+SKIP_SCAN_DIRS = {".git", "node_modules", "build", "install", "log", "3rd", "__pycache__", ".venv"}
 
 
 def parse_frontmatter(skill_md: Path) -> tuple[dict[str, str], bool]:
@@ -119,6 +122,53 @@ def resolve_specs(specs: list[str], all_skills: dict[str, Path]) -> list[tuple[s
     return [resolved[name] for name in sorted(resolved)]
 
 
+def load_mounts_config() -> dict:
+    if not MOUNTS_FILE.exists():
+        return {"global": "global", "mounts": []}
+    try:
+        data = json.loads(MOUNTS_FILE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"Invalid JSON in {MOUNTS_FILE}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise SystemExit(f"Expected JSON object in {MOUNTS_FILE}")
+    data.setdefault("global", "global")
+    data.setdefault("mounts", [])
+    return data
+
+
+def save_mounts_config(data: dict) -> None:
+    MOUNTS_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def expand_mount_targets(base_path: Path, mode: str) -> list[Path]:
+    """Resolve a mount entry into concrete project directories."""
+    if mode == "exact":
+        return [base_path]
+    if mode == "git-repos":
+        if not base_path.exists():
+            return []
+        found: list[Path] = []
+        if (base_path / ".git").exists():
+            found.append(base_path)
+        for child in sorted(base_path.iterdir()):
+            if not child.is_dir() or child.name.startswith(".") or child.name in SKIP_SCAN_DIRS:
+                continue
+            if (child / ".git").exists():
+                found.append(child)
+                continue
+            # Also check 2nd level (e.g. workspace/src/subrepo)
+            try:
+                for grand in sorted(child.iterdir()):
+                    if not grand.is_dir() or grand.name.startswith(".") or grand.name in SKIP_SCAN_DIRS:
+                        continue
+                    if (grand / ".git").exists():
+                        found.append(grand)
+            except PermissionError:
+                continue
+        return found
+    raise SystemExit(f"Unsupported mount mode '{mode}' (expected 'exact' or 'git-repos')")
+
+
 def sync_target_dir(
     target_dir: Path,
     desired: list[tuple[str, Path]],
@@ -165,6 +215,25 @@ def sync_target_dir(
             linked += 1
 
     return linked, removed, skipped
+
+
+def unmount_target_dir(target_dir: Path, dry_run: bool = False) -> int:
+    if not target_dir.exists():
+        return 0
+    removed = 0
+    for entry in sorted(target_dir.iterdir()):
+        if is_managed_symlink(entry) or (entry.is_symlink() and not entry.exists()):
+            print(f"  [unlink] {entry.name}")
+            if not dry_run:
+                entry.unlink()
+            removed += 1
+    if not dry_run:
+        try:
+            target_dir.rmdir()
+            print(f"  [rmdir] {target_dir}")
+        except OSError:
+            pass
+    return removed
 
 
 def ensure_git_exclude(project_dir: Path, rel_pattern: str = ".agents/skills/") -> bool:
@@ -263,20 +332,173 @@ def cmd_unmount(args: argparse.Namespace) -> int:
     if not target_dir.exists():
         print(f"Nothing to unmount: {target_dir} does not exist.")
         return 0
-    removed = 0
-    for entry in sorted(target_dir.iterdir()):
-        if is_managed_symlink(entry) or (entry.is_symlink() and not entry.exists()):
-            print(f"  [unlink] {entry.name}")
-            if not args.dry_run:
-                entry.unlink()
-            removed += 1
-    if not args.dry_run:
-        try:
-            target_dir.rmdir()
-            print(f"  [rmdir] {target_dir}")
-        except OSError:
-            pass
+    removed = unmount_target_dir(target_dir, dry_run=args.dry_run)
     print(f"Done: {removed} removed.")
+    return 0
+
+
+def cmd_bind(args: argparse.Namespace) -> int:
+    skills = discover_repo_skills()
+    desired = resolve_specs(args.specs, skills)
+    project_dir = Path(args.dir).expanduser().resolve()
+    if not project_dir.exists():
+        raise SystemExit(f"Target directory does not exist: {project_dir}")
+
+    cfg = load_mounts_config()
+    mounts: list[dict] = cfg.get("mounts", [])
+    norm_path = str(project_dir)
+    entry = {"path": norm_path, "specs": list(args.specs), "mode": args.mode}
+
+    updated = False
+    for idx, item in enumerate(mounts):
+        if str(Path(item["path"]).expanduser().resolve()) == norm_path:
+            mounts[idx] = entry
+            updated = True
+            break
+    if not updated:
+        mounts.append(entry)
+    cfg["mounts"] = mounts
+    save_mounts_config(cfg)
+    action = "Updated" if updated else "Bound"
+    print(f"{action} {norm_path} -> specs={args.specs}, mode={args.mode} (saved to {MOUNTS_FILE.name})")
+
+    if not args.no_sync:
+        targets = expand_mount_targets(project_dir, args.mode)
+        if not targets:
+            print(f"  [warn] no target directories matched under {norm_path} (mode={args.mode})")
+        for tdir in targets:
+            skill_dir = tdir / ".agents" / "skills"
+            print(f"Syncing {skill_dir} ({len(desired)} skills):")
+            linked, removed, skipped = sync_target_dir(skill_dir, desired, replace_managed=True)
+            if not args.no_git_exclude and ensure_git_exclude(tdir):
+                print("  [git] added '.agents/skills/' to .git/info/exclude")
+            print(f"  Done: {linked} linked/updated, {removed} removed, {skipped} skipped.")
+    return 0
+
+
+def cmd_unbind(args: argparse.Namespace) -> int:
+    project_dir = Path(args.dir).expanduser().resolve()
+    norm_path = str(project_dir)
+    cfg = load_mounts_config()
+    mounts: list[dict] = cfg.get("mounts", [])
+    kept = []
+    removed_entry = None
+    for item in mounts:
+        if str(Path(item["path"]).expanduser().resolve()) == norm_path:
+            removed_entry = item
+        else:
+            kept.append(item)
+    if removed_entry is None:
+        print(f"Not bound in {MOUNTS_FILE.name}: {norm_path}")
+        return 0
+
+    cfg["mounts"] = kept
+    save_mounts_config(cfg)
+    print(f"Unbound {norm_path} from {MOUNTS_FILE.name}")
+
+    if not args.keep_links:
+        mode = removed_entry.get("mode", "exact")
+        for tdir in expand_mount_targets(project_dir, mode):
+            skill_dir = tdir / ".agents" / "skills"
+            if skill_dir.exists():
+                print(f"Unmounting {skill_dir}:")
+                cnt = unmount_target_dir(skill_dir)
+                print(f"  Done: {cnt} removed.")
+    return 0
+
+
+def cmd_sync(args: argparse.Namespace) -> int:
+    skills = discover_repo_skills()
+    cfg = load_mounts_config()
+    global_profile = cfg.get("global", "global")
+    desired_global = resolve_specs([global_profile], skills)
+    print(f"[global] {GLOBAL_TARGET} <- {global_profile} ({len(desired_global)} skills)")
+    linked, removed, skipped = sync_target_dir(
+        GLOBAL_TARGET, desired_global, replace_managed=True, dry_run=args.dry_run
+    )
+    print(f"  Done: {linked} linked/updated, {removed} removed, {skipped} skipped.")
+
+    mounts = cfg.get("mounts", [])
+    if not mounts:
+        print(f"\nNo bound directories in {MOUNTS_FILE.name}.")
+        return 0
+
+    for item in mounts:
+        base = Path(item["path"]).expanduser().resolve()
+        specs = item.get("specs", [])
+        mode = item.get("mode", "exact")
+        if not base.exists():
+            print(f"\n[warn] bound directory missing: {base}")
+            continue
+        desired = resolve_specs(specs, skills)
+        targets = expand_mount_targets(base, mode)
+        if not targets:
+            print(f"\n[warn] no directories matched: {base} (mode={mode})")
+            continue
+        for tdir in targets:
+            skill_dir = tdir / ".agents" / "skills"
+            print(f"\n[{mode}] {skill_dir} <- {', '.join(specs)} ({len(desired)} skills)")
+            l_cnt, r_cnt, s_cnt = sync_target_dir(
+                skill_dir, desired, replace_managed=True, dry_run=args.dry_run
+            )
+            if not args.dry_run and not args.no_git_exclude:
+                if ensure_git_exclude(tdir):
+                    print("  [git] added '.agents/skills/' to .git/info/exclude")
+            print(f"  Done: {l_cnt} linked/updated, {r_cnt} removed, {s_cnt} skipped.")
+    return 0
+
+
+def inspect_mount_state(target_dir: Path, desired: list[tuple[str, Path]]) -> tuple[str, int, int]:
+    """Return (status, actual_managed_count, broken_count)."""
+    if not target_dir.exists():
+        return ("NOT_MOUNTED", 0, 0)
+    desired_map = {path.name: path for _, path in desired}
+    actual_map: dict[str, Path] = {}
+    broken = 0
+    for entry in sorted(target_dir.iterdir()):
+        if entry.is_symlink() and not entry.exists():
+            broken += 1
+        elif is_managed_symlink(entry):
+            actual_map[entry.name] = Path(os.readlink(entry))
+    if broken:
+        return ("BROKEN", len(actual_map), broken)
+    if actual_map == desired_map:
+        return ("OK", len(actual_map), 0)
+    return ("DRIFT", len(actual_map), 0)
+
+
+def cmd_status(_args: argparse.Namespace) -> int:
+    skills = discover_repo_skills()
+    cfg = load_mounts_config()
+    global_profile = cfg.get("global", "global")
+    desired_global = resolve_specs([global_profile], skills)
+    g_status, g_actual, g_broken = inspect_mount_state(GLOBAL_TARGET, desired_global)
+    print(f"Config: {MOUNTS_FILE} ({'present' if MOUNTS_FILE.exists() else 'not created yet'})\n")
+    print(f"[global] {GLOBAL_TARGET}")
+    print(f"  profile={global_profile} | expected={len(desired_global)} | mounted={g_actual} | broken={g_broken} | status={g_status}")
+
+    mounts = cfg.get("mounts", [])
+    if not mounts:
+        print("\nBound directories: (none)")
+        return 0
+
+    print(f"\nBound directories ({len(mounts)}):")
+    for item in mounts:
+        base = Path(item["path"]).expanduser().resolve()
+        specs = item.get("specs", [])
+        mode = item.get("mode", "exact")
+        if not base.exists():
+            print(f"  - {base} [mode={mode}, specs={specs}] -> MISSING_DIR")
+            continue
+        desired = resolve_specs(specs, skills)
+        targets = expand_mount_targets(base, mode)
+        for tdir in targets:
+            skill_dir = tdir / ".agents" / "skills"
+            st, actual, broken = inspect_mount_state(skill_dir, desired)
+            print(
+                f"  - {tdir} [mode={mode}, specs={','.join(specs)}] -> "
+                f"expected={len(desired)}, mounted={actual}, broken={broken}, status={st}"
+            )
     return 0
 
 
@@ -306,9 +528,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             print(f"  [ERROR] {key}: missing frontmatter description")
             issues += 1
 
-    check_dirs = [("global", GLOBAL_TARGET)]
+    check_dirs: list[tuple[str, Path]] = [("global", GLOBAL_TARGET)]
+    seen_targets = {GLOBAL_TARGET.resolve()} if GLOBAL_TARGET.exists() else set()
+
+    if MOUNTS_FILE.exists():
+        cfg = load_mounts_config()
+        for item in cfg.get("mounts", []):
+            base = Path(item["path"]).expanduser().resolve()
+            mode = item.get("mode", "exact")
+            if not base.exists():
+                print(f"  [WARN] bound directory in {MOUNTS_FILE.name} does not exist: {base}")
+                issues += 1
+                continue
+            for tdir in expand_mount_targets(base, mode):
+                sd = tdir / ".agents" / "skills"
+                if sd not in seen_targets:
+                    seen_targets.add(sd)
+                    check_dirs.append((f"bound:{tdir.name}", sd))
+
     if args.dir:
-        check_dirs.append(("project", Path(args.dir).expanduser().resolve() / ".agents" / "skills"))
+        extra = Path(args.dir).expanduser().resolve() / ".agents" / "skills"
+        if extra not in seen_targets:
+            check_dirs.append(("project", extra))
 
     for label, d in check_dirs:
         print(f"\nChecking {label} mount ({d})...")
@@ -346,13 +587,37 @@ def main() -> int:
 
     sub.add_parser("list", help="List all skills in this repository").set_defaults(func=cmd_list)
     sub.add_parser("profiles", help="List available scenario profiles").set_defaults(func=cmd_profiles)
+    sub.add_parser("status", help="Show global and bound directory mount status").set_defaults(func=cmd_status)
 
-    p_sync = sub.add_parser("sync-global", help="Sync ~/.agents/skills from a profile")
+    p_sync_all = sub.add_parser("sync", help="Sync global and all directories bound in mounts.local.json")
+    p_sync_all.add_argument("--dry-run", action="store_true", help="Preview changes without modifying symlinks")
+    p_sync_all.add_argument("--no-git-exclude", action="store_true", help="Do not touch .git/info/exclude")
+    p_sync_all.set_defaults(func=cmd_sync)
+
+    p_sync = sub.add_parser("sync-global", help="Sync only ~/.agents/skills from a profile")
     p_sync.add_argument("--profile", default="global", help="Profile name (default: global)")
     p_sync.add_argument("--dry-run", action="store_true", help="Preview changes without modifying symlinks")
     p_sync.set_defaults(func=cmd_sync_global)
 
-    p_mount = sub.add_parser("mount", help="Mount skills into <dir>/.agents/skills")
+    p_bind = sub.add_parser("bind", help="Persistently bind a directory to profiles/skills in mounts.local.json")
+    p_bind.add_argument("dir", help="Target directory to bind")
+    p_bind.add_argument("specs", nargs="+", help="Profile names, categories, or category/skill entries")
+    p_bind.add_argument(
+        "--mode",
+        choices=["exact", "git-repos"],
+        default="exact",
+        help="Mount exact dir or all nested git repos under dir (default: exact)",
+    )
+    p_bind.add_argument("--no-sync", action="store_true", help="Save binding without mounting immediately")
+    p_bind.add_argument("--no-git-exclude", action="store_true", help="Do not touch .git/info/exclude")
+    p_bind.set_defaults(func=cmd_bind)
+
+    p_unbind = sub.add_parser("unbind", help="Remove a directory binding from mounts.local.json")
+    p_unbind.add_argument("dir", help="Bound directory to remove")
+    p_unbind.add_argument("--keep-links", action="store_true", help="Keep existing symlinks on disk")
+    p_unbind.set_defaults(func=cmd_unbind)
+
+    p_mount = sub.add_parser("mount", help="One-off mount skills into <dir>/.agents/skills")
     p_mount.add_argument("dir", help="Target project/workspace directory")
     p_mount.add_argument("specs", nargs="+", help="Profile names, categories, or category/skill entries")
     p_mount.add_argument("--replace", action="store_true", help="Unlink previously managed skills not in specs")
@@ -365,8 +630,8 @@ def main() -> int:
     p_unmount.add_argument("--dry-run", action="store_true", help="Preview changes without modifying symlinks")
     p_unmount.set_defaults(func=cmd_unmount)
 
-    p_doc = sub.add_parser("doctor", help="Validate frontmatter, symlinks, and global load count")
-    p_doc.add_argument("dir", nargs="?", help="Optional project directory to inspect")
+    p_doc = sub.add_parser("doctor", help="Validate frontmatter, symlinks, bound dirs, and global load count")
+    p_doc.add_argument("dir", nargs="?", help="Optional extra project directory to inspect")
     p_doc.set_defaults(func=cmd_doctor)
 
     args = parser.parse_args()

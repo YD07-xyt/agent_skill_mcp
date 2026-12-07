@@ -32,7 +32,7 @@
    - 删除或移动分区时同步删除或修改对应 key。
 4. **同步更新 `profiles/*.list` 与软链接**
    - 新增或删除插件若影响某个场景（尤其是 `profiles/global.list`），必须同步修改对应 `.list` 文件。
-   - 若修改了 `profiles/global.list` 或删除了全局挂载项，运行 `ai-skill sync-global` 刷新 `~/.agents/skills/`（自动清理断链）。
+   - 若修改了 `profiles/*.list` 或增删了插件，运行 `ai-skill sync` 一次性刷新全局 `~/.agents/skills/` 及本机 `mounts.local.json` 中绑定的所有固定目录（自动清理过时软链接与断链）。
 
 ## 3. 验证与提交规范
 

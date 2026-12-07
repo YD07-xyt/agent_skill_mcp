@@ -114,7 +114,8 @@
 | [AGENTS.md](../AGENTS.md) | 根目录 | Agent 协作规范：强制规定每次增删 Skill / MCP 时同步更新清单、`sources.json`、`profiles/` 并单插件单 commit |
 | [docs/SKILL_CATALOG.md](./SKILL_CATALOG.md) | `docs/` | 本文档：全量 Skill / MCP / 文档清单、GitHub 链接、功能与分区索引 |
 | [sources.json](../sources.json) | 根目录 | 机读版上游来源清单（记录各插件 GitHub 地址、子路径与快照 commit） |
-| [scripts/ai-skill](../scripts/ai-skill) | `scripts/` | Python CLI 管理工具（软链至 `~/.local/bin/ai-skill`），支持 `list` / `profiles` / `sync-global` / `mount` / `unmount` / `doctor` |
+| [scripts/ai-skill](../scripts/ai-skill) | `scripts/` | Python CLI 管理工具（软链至 `~/.local/bin/ai-skill`），支持 `list` / `profiles` / `bind` / `unbind` / `sync` / `status` / `mount` / `unmount` / `doctor` |
+| [mounts.example.json](../mounts.example.json) | 根目录 | 固定目录绑定配置示例（本机实际配置存于未入库的 `mounts.local.json`） |
 | [profiles/global.list](../profiles/global.list) | `profiles/` | 全局极简常驻清单（7 个） |
 | [profiles/code.list](../profiles/code.list) | `profiles/` | 代码开发场景清单（`code/*` + `docs/*`，共 13 个） |
 | [profiles/docs.list](../profiles/docs.list) | `profiles/` | 技术文档与项目总结场景清单（`core/humanizer` + `docs/*`，共 4 个） |

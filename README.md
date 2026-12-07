@@ -20,7 +20,8 @@ agent_skill_mcp/
 ├── profiles/          # 场景清单（global / code / docs / design / design-all / novel / learn）
 ├── docs/              # 插件清单与索引文档（见 docs/SKILL_CATALOG.md）
 ├── mcp/               # MCP 配置模板与说明
-├── scripts/ai-skill   # 场景挂载、全局同步与健康检查 CLI（软链至 ~/.local/bin/ai-skill）
+├── scripts/ai-skill   # 场景挂载、固定目录绑定与健康检查 CLI（软链至 ~/.local/bin/ai-skill）
+├── mounts.example.json # 固定目录绑定示例模板（本机生效文件为 mounts.local.json，不入库）
 ├── AGENTS.md          # Agent 维护规范（增删 Skill/MCP 必须同步更新清单与元数据）
 └── sources.json       # 上游来源与快照 commit 记录
 ```
@@ -34,21 +35,22 @@ ai-skill list
 # 查看预设场景清单
 ai-skill profiles
 
-# 按 profiles/global.list 同步全局 ~/.agents/skills/（极简 7 个常驻）
-ai-skill sync-global
+# 固定绑定目录（写入本机 mounts.local.json 并立即挂载，长期生效）
+ai-skill bind /home/xyt/MA_2027_Sentry code
+ai-skill bind /path/to/multi-repos code --mode git-repos
 
-# 为代码项目挂载工程 + 文档技能（自动写入 .git/info/exclude，不污染仓库）
-ai-skill mount /path/to/code-project code
+# 一键同步全局 + 所有已绑定目录（修改 profiles 或增删插件后执行）
+ai-skill sync
 
-# 为小说/创作目录只挂载写作技能（与代码技能隔离）
+# 查看全局与各固定目录的挂载状态
+ai-skill status
+
+# 解除固定目录绑定并清理软链接
+ai-skill unbind /path/to/project
+
+# 临时单次挂载 / 卸载（不写入 mounts.local.json）
 ai-skill mount /path/to/novel novel
-
-# 为 UI 项目按需挂载单个或精简设计技能
-ai-skill mount /path/to/app design
-ai-skill mount /path/to/app design/apple-design
-
-# 卸载项目挂载的技能
-ai-skill unmount /path/to/project
+ai-skill unmount /path/to/novel
 
 # 健康检查（断链、重名、OpenCode/dsh frontmatter 规范）
 ai-skill doctor
