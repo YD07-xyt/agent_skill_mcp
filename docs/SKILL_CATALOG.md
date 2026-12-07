@@ -8,7 +8,7 @@
 
 ## 一、分区总览与场景映射
 
-仓库采用 **“分类存储 + 扁平软链接激活”** 架构，共分 **6 个 Skill 分区**（29 个插件）与 **1 个 MCP 模板区**：
+仓库采用 **“分类存储 + 扁平软链接激活”** 架构，共分 **6 个 Skill 分区**（30 个插件）与 **1 个 MCP 模板区**：
 
 | 分区目录 | 定位 | 插件数 | 对应场景 Profile | 使用建议 |
 | :--- | :--- | :---: | :--- | :--- |
@@ -16,7 +16,7 @@
 | `skill/docs/` | 技术文档、架构图与项目总结 | 3 | `global` / `docs` / `code` | 写 README、规范文档、项目总结、Mermaid 图 |
 | `skill/code/` | 通用软件工程与排障 | 10 | `code` | 仅挂载到代码项目，避免污染写作/小说场景 |
 | `skill/design/` | UI/UX 设计、品牌与幻灯片 | 8 | `design`（精简 3 个） / `design-all`（全量 8 个） | 同类重叠较多，日常优先挂 `design` 精简集 |
-| `skill/writing/` | 长文结构打磨与小说创作 | 3 | `novel` | 均带 `disable-model-invocation: true`（按需点名） |
+| `skill/writing/` | 长文结构打磨与小说创作 | 4 | `novel` | 3 个通用写作技能按需点名，`fanqie-market-research` 允许自动触发 |
 | `skill/learn/` | 互动学习与教学辅导 | 2 | `global` / `learn` | 苏格拉底问答教学 + 本地网页画图学习 |
 | `mcp/` | MCP 配置模板与说明 | 3 模板 | 按项目按需复制 | 避免全局常驻重型 MCP 挤占上下文 |
 
@@ -85,12 +85,13 @@
 
 ---
 
-### 5. `writing` — 长文与小说创作（3 个）
+### 5. `writing` — 长文与小说创作（4 个）
 
-> 说明：这 3 个技能的 frontmatter 默认设为手动调用（`disable-model-invocation: true`），挂载到写作/小说目录后通过显式点名（如 `@writing-beats`）触发，不会意外干扰对话。
+> 说明：`writing-*` 3 个通用写作技能默认设为手动调用（`disable-model-invocation: true`），需显式点名触发；`fanqie-market-research` 允许按任务语义自动触发。
 
 | Skill ID | 分区 | 本地路径 | GitHub 来源链接 | 核心功能 | 默认状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| `fanqie-market-research` | `writing` | [SKILL.md](../skill/writing/fanqie-market-research/SKILL.md) | 本地自研（本仓库原创） | 面向番茄新人与 AI 辅助写作的六维市场调研与爆款拆解：市场供需、产业上下游、读者反馈、编辑红线、新人可执行性及投入产出 ROI/止损测算 | `novel` / `writing` 场景（自动触发） |
 | `writing-fragments` | `writing` | [SKILL.md](../skill/writing/writing-fragments/SKILL.md) | [mattpocock/skills (writing-fragments)](https://github.com/mattpocock/skills/tree/main/skills/in-progress/writing-fragments) | 探索阶段：在定结构前挖掘零散灵感、核心观点与原始素材片段 | `novel` 场景（手动触发） |
 | `writing-beats` | `writing` | [SKILL.md](../skill/writing/writing-beats/SKILL.md) | [mattpocock/skills (writing-beats)](https://github.com/mattpocock/skills/tree/main/skills/in-progress/writing-beats) | 编排阶段：将原始素材串联为层层递进的叙事节拍（beats），确保每个概念先铺垫后引用 | `novel` 场景（手动触发） |
 | `writing-shape` | `writing` | [SKILL.md](../skill/writing/writing-shape/SKILL.md) | [mattpocock/skills (writing-shape)](https://github.com/mattpocock/skills/tree/main/skills/in-progress/writing-shape) | 成稿阶段：逐段雕琢节奏、衔接与表达，将素材打磨成完整成文 | `novel` 场景（手动触发） |
@@ -121,7 +122,7 @@
 | [profiles/docs.list](../profiles/docs.list) | `profiles/` | 技术文档与项目总结场景清单（`core/humanizer` + `docs/*`，共 4 个） |
 | [profiles/design.list](../profiles/design.list) | `profiles/` | UI/前端精简设计清单（3 个） |
 | [profiles/design-all.list](../profiles/design-all.list) | `profiles/` | 全量设计清单（`design/*`，共 8 个） |
-| [profiles/novel.list](../profiles/novel.list) | `profiles/` | 小说与长文创作场景清单（`core/humanizer` + `writing/*`，共 4 个） |
+| [profiles/novel.list](../profiles/novel.list) | `profiles/` | 小说与长文创作场景清单（`core/humanizer` + `writing/*`，共 5 个） |
 | [profiles/learn.list](../profiles/learn.list) | `profiles/` | 学习场景清单（`learn/*`，共 2 个） |
 | [mcp/README.md](../mcp/README.md) | `mcp/` | MCP 按场景管理原则与 OpenCode / dsh 使用说明 |
 | [mcp/templates/opencode.minimal.json](../mcp/templates/opencode.minimal.json) | `mcp/templates/` | OpenCode 极简项目级配置模板（无重型 MCP） |

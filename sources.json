@@ -97,6 +97,10 @@
       "upstream": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
       "subpath": ".claude/skills/brand"
     },
+    "writing/fanqie-market-research": {
+      "upstream": "local",
+      "note": "Custom skill authored in agent_skill_mcp for Fanqie webnovel newcomer market research, multi-perspective blockbuster teardown, and ROI/stop-loss analysis"
+    },
     "writing/writing-beats": {
       "upstream": "https://github.com/mattpocock/skills.git",
       "subpath": "skills/in-progress/writing-beats"
